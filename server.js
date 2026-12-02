@@ -7,7 +7,8 @@ import { levelsFor, MAX_PLAYERS, DIFFICULTY } from './public/shared/core.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m' }));
+// always revalidate game files so updates show up on the next reload
+app.use(express.static(path.join(__dirname, 'public'), { setHeaders: res => res.setHeader('Cache-Control', 'no-cache') }));
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three'), { maxAge: '7d' }));
 app.use('/vendor/rapier', express.static(path.join(__dirname, 'node_modules/@dimforge/rapier3d-compat'), { maxAge: '7d' }));
 app.get('/health', (_, res) => res.json({ ok: true, lobbies: lobbies.size }));
