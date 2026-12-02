@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import RAPIER from 'rapier';
 import {
-  DIFFICULTY, levelsFor, genTower, gravityFor, TowerSim, Grab, riskLabel, boxGeomData, shapeTop, MAX_PLAYERS, scoreTake,
+  DIFFICULTY, levelsFor, genTower, gravityFor, TowerSim, Grab, riskLabel, shapeTop, MAX_PLAYERS, scoreTake, shapeParts, SHAPE_NAMES,
 } from '/shared/core.js';
 
 const $ = id => document.getElementById(id);
@@ -267,31 +269,33 @@ const poseTarget = new Map(); // id -> {p:Vector3, q:Quaternion}
 const flying = new Map();     // id -> {from, to, fq, tq, t}
 
 function geometryFor(shape) {
-  let g;
-  if (shape.type === 'log') {
-    g = new THREE.CylinderGeometry(shape.r, shape.r, shape.l, 20);
-    g.rotateZ(Math.PI / 2);
-    g.translate(0, shape.r, 0);
-  } else if (shape.type === 'wedge') {
-    const v = boxGeomData(shape);
-    // faces of the 8-vertex prism
-    const idx = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3];
-    const pos = [];
-    for (const i of idx) pos.push(...v[i]);
-    g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-  } else {
-    g = new RoundedBoxGeometry(shape.l, shape.h, shape.w, 2, Math.min(0.035, shape.h * 0.15));
-    g.translate(0, shape.h / 2, 0);
+  // build the visible mesh from exactly the same parts as the physics colliders
+  const geos = [];
+  for (const part of shapeParts(shape)) {
+    let g;
+    if (part.k === 'cyl') {
+      g = new THREE.CylinderGeometry(part.r, part.r, part.hl * 2, 20);
+      g.rotateZ(Math.PI / 2);
+    } else if (part.k === 'hull') {
+      g = new ConvexGeometry(part.pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+    } else {
+      const rad = Math.min(0.03, Math.min(part.hx, part.hy, part.hz) * 0.3);
+      g = new RoundedBoxGeometry(part.hx * 2, part.hy * 2, part.hz * 2, 2, rad);
+    }
+    if (part.t) g.translate(part.t[0], part.t[1], part.t[2]);
+    g = g.index ? g.toNonIndexed() : g;
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    geos.push(g);
   }
-  return g;
+  return geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
 }
 function buildMeshes() {
   if (blocksGroup) { scene.remove(blocksGroup); blocksGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
   blocksGroup = new THREE.Group(); scene.add(blocksGroup);
   meshes = sim.blocks.map(b => {
-    const m = new THREE.Mesh(geometryFor(b.shape), new THREE.MeshStandardMaterial({ color: b.shape.color, roughness: 0.55, metalness: 0.02 }));
+    const shiny = { crystal: [0.18, 0.25], hex: [0.4, 0.1], octo: [0.4, 0.1] }[b.shape.type] || [0.6, 0.02];
+    const m = new THREE.Mesh(geometryFor(b.shape), new THREE.MeshStandardMaterial({ color: b.shape.color, roughness: shiny[0], metalness: shiny[1], flatShading: b.shape.type === 'crystal' }));
     m.castShadow = true; m.receiveShadow = true;
     m.userData.id = b.id;
     m.userData.base = new THREE.Color(b.shape.color);
@@ -595,7 +599,12 @@ function runnerUpdate(dt) {
   }
   // any touched block fully out of the tower counts as taken
   if (local.phase === 'pick') {
-    for (const id of local.touched) { if (sim.isOut(id)) { doTake(id); break; } }
+    for (const id of local.touched) {
+      const held = local.grab && local.grab.id === id;
+      const b = sim.blocks[id], y = sim.bodies[id].translation().y;
+      // fully out, or dropped out of the tower after being let go
+      if (sim.isOut(id) || (!held && b.restY - y > 0.5)) { doTake(id); break; }
+    }
   }
   // flying animation of the taken block to the top
   if (local.phase === 'flying') {
@@ -667,6 +676,7 @@ function makeBot(skill) {
         // danger estimate
         let danger = lb ? (cnt <= 2 ? 0.95 : b.slot === 1 ? 0.35 : 0.55) : 0.08;
         if (b.shape.type === 'log') danger += 0.15;
+        if (b.shape.type === 'dumbbell' || b.shape.type === 'stair') danger -= 0.03;
         return { b, lb, pts, danger };
       });
       if (Math.random() < prof.randomPick) return scored[(Math.random() * scored.length) | 0].b;
@@ -887,7 +897,7 @@ function hoverInfo(id) {
   const sc = sim.previewScore(id, 1);
   const rk = riskLabel(sc.total);
   const rc = { Low: '#6bd968', Medium: '#ffe156', High: '#ffb84d', Extreme: '#ff6b6b' }[rk];
-  const shapeName = { box: 'Block', wedge: 'Wedge', log: 'Round log' }[b.shape.type];
+  const shapeName = SHAPE_NAMES[b.shape.type] || 'Block';
   box.innerHTML = `<div class="big">Up to ${sc.total} points</div>
     Layer ${b.layer + 1} of ${sim.topLayer() + 1} &middot; ${shapeName}<br>
     ${cnt <= 2 ? 'Last support of its layer' : lb ? 'Load-bearing, likely tight' : 'Loose, carries no weight'}<br>

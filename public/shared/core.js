@@ -11,13 +11,17 @@ export const DIFFICULTY = {
     yawJitter: 0.006, lenMin: 1.5, lenMax: 1.5, width: [0.475, 0.485],
     gravMag: [0.85, 1.05], gravTilt: 0, wobble: 0,
     safeSpeed: 2.6, tremor: 0.7, friction: 0.62,
+    sideShapes: { box: 2, hex: 2, octo: 2, ladder: 2, crystal: 1.5, bridge: 1 },
+    midPartial: { lowered: 3, stair: 1, dumbbell: 0.6 },
   },
   normal: {
     label: 'Normal', baseLevels: 14, mult: 1.25,
     hVar: 0.02, sidesHighChance: 0.45, dip: 0.025, wedgeChance: 0.08, logChance: 0,
     yawJitter: 0.012, lenMin: 1.42, lenMax: 1.56, width: [0.465, 0.485],
     gravMag: [0.75, 1.2], gravTilt: 1.0, wobble: 0,
-    safeSpeed: 1.7, tremor: 0.9, friction: 0.58,
+    safeSpeed: 1.7, tremor: 1.05, friction: 0.58,
+    sideShapes: { box: 1, hex: 2, octo: 2, ladder: 2, crystal: 2, bridge: 1.5 },
+    midPartial: { lowered: 2, dumbbell: 1.2, stair: 1.2 },
   },
   hard: {
     label: 'Hard', baseLevels: 16, mult: 1.5,
@@ -25,6 +29,8 @@ export const DIFFICULTY = {
     yawJitter: 0.02, lenMin: 1.36, lenMax: 1.6, width: [0.455, 0.485],
     gravMag: [0.65, 1.35], gravTilt: 1.8, wobble: 0.6,
     safeSpeed: 1.2, tremor: 1.3, friction: 0.55,
+    sideShapes: { box: 0.4, hex: 2, octo: 2, ladder: 1.5, crystal: 2.2, bridge: 2 },
+    midPartial: { lowered: 1, dumbbell: 2, stair: 2 },
   },
 };
 
@@ -64,11 +70,81 @@ export function slotPos(layer, slot) {
 }
 export function layerYaw(layer) { return layer % 2 === 0 ? 0 : Math.PI / 2; }
 
+export const SHAPE_NAMES = {
+  box: 'Plain block', hex: 'Hex rod', crystal: 'Crystal', octo: 'Octagon rod', wedge: 'Wedge', bridge: 'Bridge',
+  dumbbell: 'Dumbbell', ladder: 'Ladder', stair: 'Step', log: 'Round log',
+};
+
 // Shape heights: the block's body origin sits at the centre of its bottom face.
 export function shapeTop(shape) {
   if (shape.type === 'log') return shape.r * 2;
   if (shape.type === 'wedge') return Math.max(shape.h, shape.h2);
   return shape.h;
+}
+export function shapeWidth(shape) { return shape.w || shape.r * 2; }
+
+// Physical parts of every shape, in the body frame (long axis X, width Z, bottom at y = 0).
+// The same parts build the colliders and the visible mesh, so what you see is what collides.
+export function shapeParts(s) {
+  const { l, w, h } = s;
+  const box = (hx, hy, hz, x, y, z) => ({ k: 'box', hx, hy, hz, t: [x, y, z] });
+  const prism = (sec, x0, x1, extra = []) => {
+    const pts = [];
+    for (const x of [x0, x1]) for (const [z, y] of sec) pts.push([x, y, z]);
+    return { k: 'hull', pts: pts.concat(extra) };
+  };
+  switch (s.type) {
+    case 'log': return [{ k: 'cyl', r: s.r, hl: l / 2, t: [0, s.r, 0] }];
+    case 'wedge': return [{ k: 'hull', pts: boxGeomData(s) }];
+    case 'hex': {
+      const a = w * 0.27;
+      return [prism([[-a, 0], [a, 0], [w / 2, h / 2], [a, h], [-a, h], [-w / 2, h / 2]], -l / 2, l / 2)];
+    }
+    case 'crystal': {
+      const a = w * 0.27, tip = Math.max(0.04, Math.min(0.17, l / 2 - 0.63)); // keep the flat top wide enough to carry the layer above
+      return [prism([[-a, 0], [a, 0], [w / 2, h / 2], [a, h], [-a, h], [-w / 2, h / 2]], -l / 2 + tip, l / 2 - tip,
+        [[-l / 2, h / 2, 0], [l / 2, h / 2, 0]])];
+    }
+    case 'octo': {
+      const c = w * 0.3, cy = h * 0.3;
+      return [prism([[-c, 0], [c, 0], [w / 2, cy], [w / 2, h - cy], [c, h], [-c, h], [-w / 2, h - cy], [-w / 2, cy]], -l / 2, l / 2)];
+    }
+    case 'bridge': {
+      const slab = h * 0.45, legL = 0.22, legH = h - slab;
+      return [
+        box(l / 2, slab / 2, w / 2, 0, h - slab / 2, 0),
+        box(legL / 2, legH / 2, w * 0.45, -(l / 2 - legL / 2), legH / 2, 0),
+        box(legL / 2, legH / 2, w * 0.45, l / 2 - legL / 2, legH / 2, 0),
+      ];
+    }
+    case 'dumbbell': {
+      const cap = 0.3;
+      return [
+        box(cap / 2, h / 2, w / 2, -(l / 2 - cap / 2), h / 2, 0),
+        box(cap / 2, h / 2, w / 2, l / 2 - cap / 2, h / 2, 0),
+        box(l / 2 - cap, h * 0.2, w * 0.24, 0, h / 2, 0),
+      ];
+    }
+    case 'ladder': {
+      const rail = w * 0.14, parts = [];
+      parts.push(box(l / 2, h / 2, rail, 0, h / 2, -(w / 2 - rail)));
+      parts.push(box(l / 2, h / 2, rail, 0, h / 2, w / 2 - rail));
+      for (const f of [-0.3, -0.1, 0.1, 0.3]) parts.push(box(0.045, h * 0.18, w / 2 - rail * 2 + 0.005, f * l, h * 0.5, 0));
+      return parts;
+    }
+    case 'stair': {
+      const sg = s.flip ? -1 : 1, lo = h - s.dip;
+      return [box(l / 4, h / 2, w / 2, sg * l / 4, h / 2, 0), box(l / 4, lo / 2, w / 2, -sg * l / 4, lo / 2, 0)];
+    }
+    default: return [box(l / 2, h / 2, w / 2, 0, h / 2, 0)];
+  }
+}
+function pickWeighted(r, table) {
+  let tot = 0;
+  for (const k in table) tot += table[k];
+  let x = r() * tot;
+  for (const k in table) { x -= table[k]; if (x <= 0) return k; }
+  return Object.keys(table)[0];
 }
 
 export function genTower(seed, nPlayers, diff) {
@@ -79,13 +155,14 @@ export function genTower(seed, nPlayers, diff) {
   const layerBase = [];
   let base = 0;
   const hue0 = r() * 360;
+  let prevPattern = 'flat';
   for (let L = 0; L < levels; L++) {
     layerBase[L] = base;
     const H = 0.3 + (r() * 2 - 1) * d.hVar;           // layer's load-bearing height
     let pattern = 'flat';
     if (L >= 2 && L < levels - 1) {
       const x = r();
-      if (x < d.logChance) pattern = 'log';
+      if (x < d.logChance) pattern = prevPattern === 'flat' || prevPattern === 'sides-flat' ? 'log' : 'sides';
       else if (x < d.logChance + d.wedgeChance) pattern = 'wedge';
       else if (x < d.logChance + d.wedgeChance + d.sidesHighChance) pattern = 'sides';
     }
@@ -93,8 +170,10 @@ export function genTower(seed, nPlayers, diff) {
       const len = d.lenMin + r() * (d.lenMax - d.lenMin);
       const w = d.width[0] + r() * (d.width[1] - d.width[0]);
       let shape;
+      // Sides always keep a flat top at the layer height so the layer above has two support lines.
+      // The middle may be lowered or partial (dumbbell, step), which makes it loose.
       if (pattern === 'log' && s === 1) {
-        shape = { type: 'log', r: H / 2, l: len };
+        shape = { type: 'log', r: H / 2, l: len, w: H };
       } else if (pattern === 'wedge' && s !== 1) {
         // Sides slope down towards the middle: the layer above rests on the two outer edges.
         const drop = 0.025 + r() * 0.025;
@@ -102,9 +181,12 @@ export function genTower(seed, nPlayers, diff) {
         shape = s === 0 ? { type: 'wedge', l: len, w, h: H, h2: H - drop }
                         : { type: 'wedge', l: len, w, h: H - drop, h2: H };
       } else if ((pattern === 'sides' || pattern === 'wedge') && s === 1) {
-        shape = { type: 'box', l: len, w, h: H - d.dip * (0.5 + r() * 0.5) };
+        const kind = L < 1 ? 'lowered' : pickWeighted(r, d.midPartial);
+        if (kind === 'lowered') shape = { type: pickWeighted(r, d.sideShapes), l: len, w, h: H - d.dip * (0.5 + r() * 0.5) };
+        else if (kind === 'stair') shape = { type: 'stair', l: len, w, h: H, dip: 0.05 + r() * 0.05, flip: r() < 0.5 };
+        else shape = { type: 'dumbbell', l: len, w, h: H };
       } else {
-        shape = { type: 'box', l: len, w, h: H };
+        shape = { type: pickWeighted(r, d.sideShapes), l: len, w, h: H };
       }
       const hue = (hue0 + r() * 360) % 360;
       shape.color = hslToHex(hue, 0.55 + r() * 0.3, 0.52 + r() * 0.14);
@@ -113,6 +195,9 @@ export function genTower(seed, nPlayers, diff) {
       const yaw = layerYaw(L) + (r() * 2 - 1) * d.yawJitter;
       blocks.push({ id: blocks.length, layer: L, slot: s, shape, p, q: yawQuat(yaw) });
     }
+    // remember what the next layer will rest on (logs roll off slopes and partial middles)
+    const mid = blocks[blocks.length - 2].shape.type;
+    prevPattern = pattern === 'sides' ? (mid === 'dumbbell' || mid === 'stair' ? 'sides-partial' : 'sides-flat') : pattern;
     base += H;
   }
   return { blocks, levels, layerBase };
@@ -123,7 +208,7 @@ export function gravityFor(seed, round, diff, levels = 20) {
   const d = DIFFICULTY[diff] || DIFFICULTY.normal;
   // Taller towers get gentler tilts, otherwise they could never survive a round.
   const hs = levels > 32 ? 0 : Math.min(1, 20 / Math.max(1, levels));
-  const ws = Math.min(1, 20 / Math.max(1, levels));
+  const ws = levels > 40 ? 0 : Math.min(1, 20 / Math.max(1, levels));
   if (round <= 1) return { g: [0, -9.81, 0], mag: 1, tilt: 0, dir: 0, wobble: 0, label: 'Standard Gravity' };
   const r = rng((seed ^ (round * 2654435761)) >>> 0);
   const mag = d.gravMag[0] + r() * (d.gravMag[1] - d.gravMag[0]);
@@ -162,7 +247,7 @@ export function scoreTake(info) {
   if (depth > 0) parts.push(['Depth (' + above + ' layers above)', depth]);
   if (info.layerCount <= 2) parts.push(['Last support of its layer', 35]);
   else if (info.loadBearing) parts.push(['Load-bearing block', 15]);
-  if (info.shapeType !== 'box') parts.push(['Irregular shape', 8]);
+  if (info.shapeType !== 'box') parts.push(['Weird shape', 8]);
   if (info.steadiness != null) {
     const st = Math.round(10 * Math.max(0, Math.min(1, info.steadiness)));
     if (st > 0) parts.push(['Steady hand', st]);
@@ -213,17 +298,22 @@ export class TowerSim {
       .setRotation({ x: b.q[0], y: b.q[1], z: b.q[2], w: b.q[3] })
       .setLinearDamping(0.05).setAngularDamping(0.15).setCanSleep(true);
     const body = this.world.createRigidBody(desc);
-    let cd;
-    if (s.type === 'log') {
-      cd = R.ColliderDesc.cylinder(s.l / 2, s.r).setTranslation(0, s.r, 0)
-        .setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 });
-    } else if (s.type === 'wedge') {
-      cd = R.ColliderDesc.convexHull(new Float32Array(boxGeomData(s).flat()));
-    } else {
-      cd = R.ColliderDesc.cuboid(s.l / 2, s.h / 2, s.w / 2).setTranslation(0, s.h / 2, 0);
+    body.colliders = [];
+    for (const part of shapeParts(s)) {
+      let cd;
+      if (part.k === 'cyl') {
+        cd = R.ColliderDesc.cylinder(part.hl, part.r).setTranslation(...part.t)
+          .setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 });
+      } else if (part.k === 'hull') {
+        // A tiny fixed jitter avoids a hull-builder failure with perfectly coplanar points.
+        const pts = part.pts.map((q, i) => q.map((v, j) => v + (((i * 7 + j * 13) % 11) / 11 - 0.5) * 2e-4));
+        cd = R.ColliderDesc.convexHull(new Float32Array(pts.flat()));
+      } else {
+        cd = R.ColliderDesc.cuboid(part.hx, part.hy, part.hz).setTranslation(...part.t);
+      }
+      cd.setFriction(this.d.friction).setRestitution(0).setDensity(this.densityFor(b.layer));
+      body.colliders.push(this.world.createCollider(cd, body));
     }
-    cd.setFriction(this.d.friction).setRestitution(0).setDensity(this.densityFor(b.layer));
-    body.collider = this.world.createCollider(cd, body);
     this.bodies[b.id] = body;
     body.sleep();
     return body;
@@ -250,7 +340,7 @@ export class TowerSim {
       const relayer = b.layer !== layer;
       b.layer = layer; b.slot = slot;
       const body = this.bodies[id];
-      if (relayer) body.collider.setDensity(this.densityFor(layer));
+      if (relayer) for (const c of body.colliders) c.setDensity(this.densityFor(layer));
       body.setEnabled(true);
       body.setTranslation({ x, y, z }, false);
       body.setRotation({ x: qx, y: qy, z: qz, w: qw }, false);
@@ -261,7 +351,10 @@ export class TowerSim {
     this.markRest();
   }
   markRest() {
-    for (const b of this.blocks) { const t = this.bodies[b.id].translation(); b.restY = t.y; b.restX = t.x; b.restZ = t.z; }
+    for (const b of this.blocks) {
+      const body = this.bodies[b.id], t = body.translation(), q = body.rotation();
+      b.restY = t.y; b.restX = t.x; b.restZ = t.z; b.restUp = 1 - 2 * (q.x * q.x + q.z * q.z);
+    }
   }
   topLayer() {
     let t = 0;
@@ -338,20 +431,20 @@ export class TowerSim {
       const mt = this.bodies[mid.id].translation();
       const lat = L % 2 === 0 ? [0, 1] : [1, 0];
       const sign = slot === 0 ? -1 : slot === 2 ? 1 : 0;
-      const off = Math.max(SLOT, ((mid.shape.w || mid.shape.r * 2) + (b.shape.w || b.shape.r * 2)) / 2 + 0.015);
+      const off = Math.max(SLOT, (shapeWidth(mid.shape) + shapeWidth(b.shape)) / 2 + 0.015);
       const midSign = mid.slot === 0 ? -1 : mid.slot === 2 ? 1 : 0;
       const baseX = mt.x - lat[0] * midSign * off, baseZ = mt.z - lat[1] * midSign * off;
       pos = { x: baseX + lat[0] * sign * off, y: this.layerBase[L] + 0.004, z: baseZ + lat[1] * sign * off };
     }
     b.layer = L; b.slot = slot;
-    this.bodies[id].collider.setDensity(this.densityFor(L));
+    for (const c of this.bodies[id].colliders) c.setDensity(this.densityFor(L));
     const body = this.bodies[id];
     body.setTranslation(pos, true);
     const q = yawQuat(layerYaw(L));
     body.setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true);
     body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    b.restY = pos.y; b.restX = pos.x; b.restZ = pos.z;
+    b.restY = pos.y; b.restX = pos.x; b.restZ = pos.z; b.restUp = 1;
     return { layer: L, slot, pos, q };
   }
   step(dt) {
@@ -390,7 +483,7 @@ export class TowerSim {
       if (hz > 0.85) { this.lastCollapse = { id: b.id, layer: b.layer, why: 'shift', v: hz }; return true; }
       const q = this.bodies[b.id].rotation();
       const up = 1 - 2 * (q.x * q.x + q.z * q.z);
-      if (up < 0.82) { this.lastCollapse = { id: b.id, layer: b.layer, why: 'tilt', v: up }; return true; }
+      if (up < Math.min(0.82, (b.restUp ?? 1) - 0.18)) { this.lastCollapse = { id: b.id, layer: b.layer, why: 'tilt', v: up }; return true; }
     }
     return false;
   }
@@ -473,7 +566,7 @@ export class Grab {
         this.nearLayer = L;
         this.near = this.sim.blocks.filter(o => o.id !== this.id && Math.abs(o.layer - L) <= 2).map(o => o.id);
       }
-      const jolt = d.tremor * Math.min(excess, 6) * 30;
+      const jolt = d.tremor * Math.min(excess, 6) * 45;
       for (let i = 0; i < 3 && this.near.length; i++) {
         const nb = this.sim.bodies[this.near[(Math.random() * this.near.length) | 0]];
         const nm = nb.mass();
