@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topple</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect x=%274%27 y=%2722%27 width=%2724%27 height=%276%27 rx=%272%27 fill=%27%23ff6b6b%27/%3E%3Crect x=%278%27 y=%2714%27 width=%2716%27 height=%276%27 rx=%272%27 fill=%27%234dc9ff%27/%3E%3Crect x=%2711%27 y=%276%27 width=%2710%27 height=%276%27 rx=%272%27 fill=%27%23ffe156%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink: #2b2140;
+  --paper: #fff8ee;
+  --shadow: rgba(43, 33, 64, .35);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #ffe9d1; color: var(--ink);
+  font-family: 'Nunito', 'Segoe UI', system-ui, sans-serif; font-weight: 800; user-select: none; }
+#bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+#view { position: fixed; inset: 0; z-index: 1; display: none; }
+#view canvas { display: block; }
+.screen { position: fixed; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; padding: 20px; pointer-events: none; }
+.screen.show { display: flex; }
+.screen > * { pointer-events: auto; }
+
+/* ---------- block styled UI ---------- */
+.panel { background: var(--paper); border-radius: 18px; padding: 26px 28px; box-shadow: 0 10px 0 var(--pc, #c9a27a), 0 18px 40px var(--shadow);
+  border: 3px solid var(--ink); max-width: 560px; width: 100%; max-height: calc(100vh - 40px); overflow-y: auto; transform: rotate(var(--pr, 0deg)); animation: drop .45s cubic-bezier(.2,1.6,.5,1) both; }
+@keyframes drop { from { transform: translateY(-40px) rotate(var(--pr, 0deg)) scale(.9); opacity: 0; } }
+h1.title { font-family: 'Lilita One', 'Arial Black', sans-serif; font-weight: 400; display: flex; gap: 6px; justify-content: center; margin: 0 0 6px; flex-wrap: wrap; }
+h1.title span { display: inline-block; font-size: clamp(38px, 7vw, 66px); color: #fff; padding: 2px 14px 6px; border-radius: 12px; border: 3px solid var(--ink);
+  background: var(--c); box-shadow: 0 7px 0 var(--ink); transform: rotate(var(--r)); transition: transform .18s cubic-bezier(.3,1.8,.5,1); cursor: pointer;
+  text-shadow: 0 3px 0 rgba(0,0,0,.25); }
+h1.title span:hover { transform: translateY(-8px) rotate(calc(var(--r) * -2)) scale(1.08); }
+h1.title span.bump { animation: bump .5s cubic-bezier(.3,1.8,.5,1); }
+@keyframes bump { 0% { transform: scale(1, 1); } 30% { transform: scale(1.25, .7) translateY(8px); } 60% { transform: scale(.9, 1.2) translateY(-14px) rotate(8deg); } 100% { transform: rotate(var(--r)); } }
+.subtitle { text-align: center; margin: 4px 0 20px; font-size: 15px; opacity: .75; }
+h2 { font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 32px; margin: 0 0 14px; letter-spacing: .5px; }
+h3 { font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 20px; margin: 16px 0 8px; }
+
+.blk { --c: #4dc9ff; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 18px; font-weight: 900;
+  color: var(--ink); background: var(--c); border: 3px solid var(--ink); border-radius: 12px; padding: 12px 18px; cursor: pointer;
+  box-shadow: 0 6px 0 var(--ink); transform: rotate(var(--r, 0deg)); transition: transform .15s cubic-bezier(.3,1.8,.5,1), box-shadow .1s, filter .15s; outline: none; }
+.blk:hover { transform: translateY(-4px) rotate(calc(var(--r, 0deg) * -1.6)) scale(1.03); filter: brightness(1.06); }
+.blk:active { transform: translateY(4px) scale(.97, .93); box-shadow: 0 2px 0 var(--ink); }
+.blk.wiggle { animation: wig .4s ease; }
+@keyframes wig { 25% { transform: rotate(-5deg) scale(1.05); } 50% { transform: rotate(4deg) scale(.97); } 75% { transform: rotate(-2deg); } }
+.blk:disabled { filter: grayscale(.8) opacity(.55); cursor: not-allowed; transform: none; }
+.blk.small { font-size: 14px; padding: 7px 12px; border-radius: 10px; box-shadow: 0 4px 0 var(--ink); }
+.blk.wide { width: 100%; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.row > .blk { flex: 1; }
+.shape-ico { width: 18px; height: 18px; display: inline-block; background: rgba(255,255,255,.7); border: 2px solid var(--ink); }
+.shape-ico.circle { border-radius: 50%; }
+.shape-ico.tri { clip-path: polygon(50% 0, 100% 100%, 0 100%); border: none; background: var(--ink); }
+.shape-ico.bar { width: 26px; height: 10px; border-radius: 3px; }
+
+input.field { font: inherit; font-size: 18px; width: 100%; padding: 12px 14px; border: 3px solid var(--ink); border-radius: 12px; background: #fff;
+  box-shadow: inset 0 4px 0 rgba(0,0,0,.06); color: var(--ink); outline: none; transition: transform .15s; }
+input.field:focus { transform: scale(1.02); box-shadow: 0 0 0 4px #ffe156; }
+label.lbl { font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; opacity: .7; display: block; margin-bottom: 6px; }
+.seg { display: flex; gap: 8px; }
+.seg .blk { flex: 1; font-size: 15px; padding: 9px 8px; box-shadow: 0 4px 0 var(--ink); --c: #fff; }
+.seg .blk.on { --c: var(--sc, #ffe156); transform: translateY(-3px) rotate(-1deg); }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper .val { font-family: 'Lilita One'; font-size: 28px; min-width: 36px; text-align: center; }
+.note { font-size: 14px; opacity: .75; margin-top: 8px; line-height: 1.4; font-weight: 700; }
+.err { color: #c62e2e; min-height: 20px; font-size: 14px; margin-top: 8px; }
+
+/* lobby */
+.code { font-family: 'Lilita One'; font-size: 44px; letter-spacing: 8px; background: #fff; border: 3px dashed var(--ink); border-radius: 14px; padding: 4px 16px;
+  display: inline-block; cursor: pointer; transition: transform .15s; }
+.code:hover { transform: scale(1.05) rotate(-1deg); }
+.slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
+.slot { height: 74px; border-radius: 12px; border: 3px solid var(--ink); background: var(--c, #f1e4d2); display: flex; flex-direction: column; align-items: center;
+  justify-content: center; font-size: 14px; text-align: center; padding: 4px; box-shadow: 0 5px 0 var(--ink); transform: rotate(var(--r)); transition: transform .2s cubic-bezier(.3,1.8,.5,1); overflow: hidden; }
+.slot:hover { transform: translateY(-5px) rotate(calc(var(--r) * -2)); }
+.slot.empty { background: repeating-linear-gradient(45deg, #f6ead9, #f6ead9 8px, #efe0cb 8px, #efe0cb 16px); box-shadow: 0 5px 0 #c9b79d; border-color: #c9b79d; color: #a8957a; }
+.slot .tag { font-size: 11px; opacity: .8; text-transform: uppercase; letter-spacing: 1px; }
+.slot .nm { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.towerinfo { background: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: 10px 14px; font-size: 15px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.towerinfo b { font-family: 'Lilita One'; font-weight: 400; font-size: 20px; }
+
+/* HUD */
+#hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; display: none; }
+#hud.show { display: block; }
+.hudbox { position: absolute; background: rgba(255, 248, 238, .94); border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 5px 0 var(--ink); padding: 10px 14px; }
+#hRound { top: 14px; left: 14px; font-size: 14px; max-width: 300px; }
+#hRound .big { font-family: 'Lilita One'; font-size: 22px; }
+#hTurn { top: 14px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 260px; }
+#hTurn .who { font-family: 'Lilita One'; font-size: 24px; }
+.timer { height: 10px; border-radius: 6px; background: #eadbc6; border: 2px solid var(--ink); margin-top: 6px; overflow: hidden; }
+.timer i { display: block; height: 100%; background: #6bd968; transition: width .25s linear; }
+#hPlayers { top: 14px; right: 14px; width: 220px; padding: 8px; }
+.prow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; font-size: 15px; transition: transform .2s; }
+.prow .sw { width: 16px; height: 16px; border-radius: 4px; border: 2px solid var(--ink); flex: none; }
+.prow .pn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .pp { font-family: 'Lilita One'; font-size: 18px; }
+.prow.active { background: #ffe156; transform: translateX(-6px) rotate(-1deg); }
+.prow.gone { opacity: .45; }
+#hInfo { bottom: 14px; left: 14px; font-size: 14px; min-width: 230px; display: none; }
+#hInfo .big { font-family: 'Lilita One'; font-size: 22px; }
+.risk { display: inline-block; padding: 1px 8px; border-radius: 6px; border: 2px solid var(--ink); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+#hSteady { bottom: 14px; left: 50%; transform: translateX(-50%); width: 300px; text-align: center; font-size: 13px; display: none; }
+.meter { height: 16px; border-radius: 8px; border: 2px solid var(--ink); background: linear-gradient(90deg, #6bd968 0%, #ffe156 55%, #ff6b6b 100%); position: relative; margin-top: 4px; }
+.meter i { position: absolute; top: -5px; width: 8px; height: 22px; background: var(--ink); border-radius: 3px; transform: translateX(-50%); transition: left .08s linear; }
+#hHelp { bottom: 14px; right: 14px; font-size: 12px; max-width: 260px; line-height: 1.45; opacity: .92; }
+#hMenuBtn { position: absolute; top: 150px; left: 14px; pointer-events: auto; }
+.toasts { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.toast { background: var(--c, #fff); border: 3px solid var(--ink); border-radius: 12px; padding: 8px 14px; box-shadow: 0 5px 0 var(--ink); font-size: 15px;
+  animation: tin .4s cubic-bezier(.3,1.8,.5,1), tout .4s ease 3.2s forwards; text-align: center; }
+.toast .pts { font-family: 'Lilita One'; font-size: 22px; }
+@keyframes tin { from { transform: scale(.4) rotate(-8deg); opacity: 0; } }
+@keyframes tout { to { transform: translateY(-20px); opacity: 0; } }
+#banner { position: fixed; inset: 0; z-index: 6; display: none; align-items: center; justify-content: center; pointer-events: none; }
+#banner.show { display: flex; }
+#banner .b { font-family: 'Lilita One'; font-size: clamp(40px, 8vw, 90px); color: #fff; background: #ff6b6b; border: 4px solid var(--ink); border-radius: 22px;
+  padding: 10px 34px; box-shadow: 0 10px 0 var(--ink); text-shadow: 0 4px 0 rgba(0,0,0,.25); animation: slam .5s cubic-bezier(.3,1.8,.5,1); text-align: center; }
+#banner .b small { display: block; font-family: 'Nunito'; font-size: 20px; text-shadow: none; }
+@keyframes slam { from { transform: scale(2.4) rotate(10deg); opacity: 0; } }
+
+/* stats */
+#stats .panel { max-width: 920px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.hl { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 12px 0 6px; }
+.card { background: var(--c); border: 3px solid var(--ink); border-radius: 12px; padding: 10px 12px; box-shadow: 0 5px 0 var(--ink); transform: rotate(var(--r));
+  transition: transform .2s cubic-bezier(.3,1.8,.5,1); animation: drop .5s cubic-bezier(.2,1.6,.5,1) both; }
+.card:hover { transform: translateY(-5px) rotate(calc(var(--r) * -2)); }
+.card .k { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; opacity: .75; }
+.card .v { font-family: 'Lilita One'; font-size: 24px; line-height: 1.1; margin: 2px 0; }
+.card .s { font-size: 13px; opacity: .85; }
+table.st { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: 14px; }
+table.st th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; opacity: .65; padding: 0 8px; }
+table.st td { background: #fff; padding: 8px; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+table.st td:first-child { border-left: 2px solid var(--ink); border-radius: 10px 0 0 10px; }
+table.st td:last-child { border-right: 2px solid var(--ink); border-radius: 0 10px 10px 0; }
+table.st tr.win td { background: #fff3a8; }
+table.st tr.crash td { background: #ffd6d6; }
+.medal { font-family: 'Lilita One'; font-size: 18px; }
+#overlay { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; background: rgba(43,33,64,.45); }
+#overlay.show { display: flex; }
+.how li { margin: 6px 0; line-height: 1.4; font-weight: 700; }
+.kbd { display: inline-block; border: 2px solid var(--ink); border-radius: 6px; padding: 0 6px; background: #fff; font-size: 12px; box-shadow: 0 2px 0 var(--ink); }
+@media (max-width: 640px) { .slots { grid-template-columns: repeat(2, 1fr); } #hPlayers { width: 170px; } #hHelp { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="view"></div>
+
+<!-- MAIN MENU -->
+<div class="screen show" id="menu">
+  <div class="panel" style="--pc:#ff6b6b; --pr:-.6deg">
+    <h1 class="title" id="title"></h1>
+    <div class="subtitle">A stacking game with uncooperative blocks and unreliable gravity.</div>
+    <div class="stack">
+      <div>
+        <label class="lbl" for="nick">Your nickname</label>
+        <input class="field" id="nick" maxlength="16" placeholder="Enter a nickname" autocomplete="off">
+      </div>
+      <button class="blk wide" style="--c:#ffe156; --r:-1deg" data-go="solo"><span class="shape-ico circle"></span>Play Solo with Bots</button>
+      <div class="row">
+        <button class="blk" style="--c:#6bd968; --r:1.2deg" id="btnCreate"><span class="shape-ico"></span>Create Lobby</button>
+        <button class="blk" style="--c:#4dc9ff; --r:-1.5deg" data-go="join"><span class="shape-ico tri"></span>Join Lobby</button>
+      </div>
+      <button class="blk wide small" style="--c:#e9d8ff; --r:.6deg" data-go="how"><span class="shape-ico bar"></span>How to Play</button>
+    </div>
+    <div class="err" id="menuErr"></div>
+  </div>
+</div>
+
+<!-- SOLO -->
+<div class="screen" id="solo">
+  <div class="panel" style="--pc:#ffb84d; --pr:.5deg">
+    <h2>Solo Game</h2>
+    <div class="stack">
+      <div><label class="lbl">Difficulty</label><div class="seg" data-seg="soloDiff"></div></div>
+      <div><label class="lbl">Number of bots</label>
+        <div class="stepper"><button class="blk small" style="--c:#ff8fc7" id="soloBotsMinus">-</button><span class="val" id="soloBots">2</span><button class="blk small" style="--c:#6bd968" id="soloBotsPlus">+</button>
+        <span class="note" style="margin:0" id="soloTower"></span></div></div>
+      <div><label class="lbl">Bot skill</label><div class="seg" data-seg="soloSkill"></div></div>
+      <div class="row">
+        <button class="blk" style="--c:#eee; --r:-1deg" data-go="menu">Back</button>
+        <button class="blk" style="--c:#6bd968; --r:1deg" id="btnSoloStart">Start Game</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- JOIN -->
+<div class="screen" id="join">
+  <div class="panel" style="--pc:#4dc9ff; --pr:-.4deg">
+    <h2>Join a Lobby</h2>
+    <div class="stack">
+      <div><label class="lbl" for="joinCode">Lobby code</label>
+        <input class="field" id="joinCode" maxlength="5" placeholder="ABCDE" style="text-transform:uppercase; letter-spacing:6px; font-family:'Lilita One'; font-size:28px; text-align:center"></div>
+      <div class="row">
+        <button class="blk" style="--c:#eee; --r:1deg" data-go="menu">Back</button>
+        <button class="blk" style="--c:#4dc9ff; --r:-1deg" id="btnJoin">Join</button>
+      </div>
+      <div class="err" id="joinErr"></div>
+    </div>
+  </div>
+</div>
+
+<!-- HOW TO PLAY -->
+<div class="screen" id="how">
+  <div class="panel how" style="--pc:#7b6bff; --pr:.4deg; max-width:640px">
+    <h2>How to Play</h2>
+    <ul>
+      <li>On your turn, pull one block out of the tower. Blocks from the top layer cannot be taken.</li>
+      <li>Click and hold a block, then move the mouse slowly to slide it out. Moving the mouse too quickly makes your hand shake and knocks the tower.</li>
+      <li>Once a block is fully out, it is placed on top automatically. If the tower stays standing, you score.</li>
+      <li>Deeper blocks, load-bearing blocks and the last support of a layer are worth far more points. Steady hands earn a bonus.</li>
+      <li>Every round brings new gravity: lighter, heavier, tilted or unstable. Some blocks are wedges or round logs.</li>
+      <li>Whoever topples the tower ends the game, loses 25 points and cannot win. Everyone then sees the full statistics.</li>
+      <li>The tower grows much taller with every extra player, up to eight per lobby.</li>
+    </ul>
+    <p class="note"><span class="kbd">Right-drag</span> or <span class="kbd">A</span>/<span class="kbd">D</span> to orbit, <span class="kbd">W</span>/<span class="kbd">S</span> to move the camera up and down, scroll to zoom.</p>
+    <button class="blk" style="--c:#e9d8ff" data-go="menu">Back</button>
+  </div>
+</div>
+
+<!-- LOBBY -->
+<div class="screen" id="lobby">
+  <div class="panel" style="--pc:#6bd968; --pr:-.3deg; max-width:680px">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">Lobby</h2>
+      <div><span class="note" style="margin-right:8px">Share this code</span><span class="code" id="lobbyCode" title="Copy code">-----</span></div>
+    </div>
+    <div class="slots" id="slots"></div>
+    <div class="towerinfo" id="towerInfo"></div>
+    <div id="hostSettings" class="stack" style="margin-top:14px">
+      <div><label class="lbl">Difficulty</label><div class="seg" data-seg="lobDiff"></div></div>
+      <div class="row" style="align-items:flex-start">
+        <div style="flex:1"><label class="lbl">Bots</label>
+          <div class="stepper"><button class="blk small" style="--c:#ff8fc7" id="lobBotsMinus">-</button><span class="val" id="lobBots">0</span><button class="blk small" style="--c:#6bd968" id="lobBotsPlus">+</button></div></div>
+        <div style="flex:2"><label class="lbl">Bot skill</label><div class="seg" data-seg="lobSkill"></div></div>
+      </div>
+      <div><label class="lbl">Turn timer</label><div class="seg" data-seg="lobTimer"></div></div>
+    </div>
+    <div class="note" id="guestNote" style="display:none">Waiting for the host to start the game.</div>
+    <div class="row" style="margin-top:16px">
+      <button class="blk" style="--c:#eee; --r:1deg" id="btnLeave">Leave</button>
+      <button class="blk" style="--c:#ffe156; --r:-1deg" id="btnStart">Start Game</button>
+    </div>
+    <div class="err" id="lobbyErr"></div>
+  </div>
+</div>
+
+<!-- STATS -->
+<div class="screen" id="stats">
+  <div class="panel" style="--pc:#ffe156; --pr:0deg">
+    <h2 id="stTitle">Results</h2>
+    <div class="note" id="stSub" style="margin-top:-8px; font-size:16px"></div>
+    <div class="hl" id="stCards"></div>
+    <h3>Scoreboard</h3>
+    <table class="st" id="stTable"></table>
+    <div class="row" style="margin-top:16px">
+      <button class="blk" style="--c:#eee; --r:1deg" id="btnStatsMenu">Main Menu</button>
+      <button class="blk" style="--c:#6bd968; --r:-1deg" id="btnAgain">Play Again</button>
+    </div>
+    <div class="note" id="stWait"></div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hudbox" id="hRound"><div class="big" id="hRoundN">Round 1</div><div id="hGrav">Standard Gravity</div><div style="opacity:.7" id="hDiff"></div></div>
+  <div class="hudbox" id="hTurn"><div class="who" id="hWho">-</div><div id="hWhat" style="font-size:13px"></div><div class="timer"><i id="hTime"></i></div></div>
+  <div class="hudbox" id="hPlayers"></div>
+  <div class="hudbox" id="hInfo"></div>
+  <div class="hudbox" id="hSteady">Hand steadiness<div class="meter"><i id="hNeedle" style="left:0%"></i></div><div id="hSteadyTxt" style="margin-top:4px">Steady</div></div>
+  <div class="hudbox" id="hHelp"><b>Left-drag</b> a block to pull it out slowly.<br><b>Right-drag</b> or <b>A/D</b> to orbit, <b>W/S</b> to move up and down, scroll to zoom.</div>
+  <button class="blk small" style="--c:#fff" id="hMenuBtn">Menu</button>
+  <div class="toasts" id="toasts"></div>
+</div>
+<div id="banner"><div class="b" id="bannerText"></div></div>
+
+<div id="overlay"><div class="panel" style="--pc:#ff8fc7; max-width:420px">
+  <h2 id="ovTitle">Paused</h2><div class="note" id="ovText"></div>
+  <div class="row" style="margin-top:14px" id="ovBtns">
+    <button class="blk" style="--c:#eee" id="ovClose">Resume</button>
+    <button class="blk" style="--c:#ff6b6b" id="ovLeave">Leave Game</button>
+  </div>
+</div></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "/vendor/three/build/three.module.js",
+  "three/addons/": "/vendor/three/examples/jsm/",
+  "rapier": "/vendor/rapier/rapier.es.js"
+} }
+</script>
+<script type="module" src="/menu.js"></script>
+<script type="module" src="/game.js"></script>
+</body>
+</html>
