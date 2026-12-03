@@ -2753,7 +2753,6 @@ let lastTouch=0;
 addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.pointerType==='pen'){lastTouch=performance.now();if(phoneLike)setTouchMode(true)}else if(e.pointerType==='mouse'&&performance.now()-lastTouch>1500&&!phoneLike)setTouchMode(false)},true);
 addEventListener('touchstart',()=>{lastTouch=performance.now();if(phoneLike)setTouchMode(true)},{capture:true,passive:true});
 const phoneLike=!!(window.matchMedia&&matchMedia('(hover: none) and (pointer: coarse)').matches);
-if(phoneLike)setTouchMode(true);
 {
   const jz=$('#joyZone'),jb=$('#joyBase'),jk=$('#joyKnob');
   jz.addEventListener('touchstart',e=>{e.preventDefault();const t=e.changedTouches[0];if(joy.id!==null)return;joy.id=t.identifier;const r=jz.getBoundingClientRect();joy.ox=t.clientX;joy.oy=t.clientY;jb.style.left=(t.clientX-r.left)+'px';jb.style.top=(t.clientY-r.top)+'px';jb.style.bottom='auto';jb.classList.add('held');jk.style.transform='translate(0,0)'},{passive:false});
