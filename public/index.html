@@ -399,7 +399,7 @@ input[type=range]{height:4px}
         </div>
         <div class="keys">
           <div><kbd>WASD</kbd>move</div><div><kbd>Shift</kbd>toggle sprint</div>
-          <div><kbd>Q</kbd>slide</div><div><kbd>Space</kbd>jump</div>
+          <div><kbd>Q</kbd>/<kbd>Ctrl</kbd>/<kbd>C</kbd>slide</div><div><kbd>Space</kbd>jump</div>
           <div><kbd>Arrows</kbd>look</div><div><kbd>F</kbd>shoot</div><div><kbd>Right click</kbd>aim</div><div><kbd>1-4</kbd>weapons</div><div><kbd>R</kbd>reload</div>
           <div><kbd>Tab</kbd>scoreboard</div><div><kbd>Esc</kbd>pause</div>
         </div>
@@ -2129,12 +2129,12 @@ addEventListener('keydown',e=>{
   if(gameEl.hidden)return;
   if(e.code==='Tab'){e.preventDefault();$('#board').hidden=false;renderBoard();return}
   if(!game.locked)return;
-  if(e.code.startsWith('Arrow'))e.preventDefault();
+  if(e.code.startsWith('Arrow')||e.ctrlKey)e.preventDefault();
   keys[e.code]=true;
   if(e.repeat)return;
   if(e.code==='KeyF'){mouseDown=true;triggerPressed=true}
   if(e.code==='ShiftLeft'||e.code==='ShiftRight')P.sprint=!P.sprint;
-  if(e.code==='KeyQ')trySlide();
+  if(e.code==='KeyQ'||e.code==='ControlLeft'||e.code==='ControlRight'||e.code==='KeyC')trySlide();
   if(e.code==='Space')doJump();
   if(e.code==='KeyR')startReload();
   {const sl={Digit1:'primary',Digit2:'secondary',Digit3:'melee',Digit4:'utility'}[e.code];if(sl){if(loadoutWindow())cycleSlot(sl);else equip(sl)}}
@@ -2179,7 +2179,7 @@ function renderRoundLoad(force){
 function isFrozen(){return !!game.cut||(game.mode==='match'&&(!!game.stage||performance.now()-game.roundStart<(game.freezeMs||3000)))}
 function trySlide(){
   if(windupT>0)return;
-  if(P.alive&&!P.onGround&&!isFrozen()){P.slideBuf=performance.now();return}
+  if(P.alive&&!isFrozen()&&(!P.onGround||P.slideCD>0||P.sliding>0)){P.slideBuf=performance.now();return}
   if(!P.alive||!P.onGround||P.slideCD>0||P.sliding>0||isFrozen())return;
   const hs=Math.hypot(P.vel.x,P.vel.z);let dx,dz;
   if(hs>1){dx=P.vel.x/hs;dz=P.vel.z/hs}else{dx=-Math.sin(P.yaw);dz=-Math.cos(P.yaw)}
@@ -2211,6 +2211,7 @@ function moveAxis(ax,d){
 }
 function updateMove(dt){
   P.slideCD=Math.max(0,P.slideCD-dt);
+  if(P.slideBuf&&P.onGround&&P.slideCD<=0&&P.sliding<=0){if(performance.now()-P.slideBuf<350){P.slideBuf=0;trySlide()}else P.slideBuf=0}
   let fx=clamp((keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x,-1,1),fz=clamp((keys.KeyS?1:0)-(keys.KeyW?1:0)+joy.y,-1,1);
   if(Math.abs(fx)<0.18)fx=0;if(Math.abs(fz)<0.18)fz=0;
   if(isFrozen()||!P.alive||stunT>0||frozenT>0||windupT>0){fx=fz=0}
