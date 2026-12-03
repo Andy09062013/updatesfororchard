@@ -1,0 +1,10 @@
+{
+  "name": "greyline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Greyline multiplayer FPS: static game page plus a small WebSocket room server",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
