@@ -91,6 +91,8 @@ input[type=range]{width:100%;accent-color:var(--amber)}
 #hitm{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5),inset 0 0 0 1px rgba(0,0,0,.5);opacity:0;transform:scale(.6)}
 #hitm.head{border-color:#ff4a3d;border-width:4px}
 #hitm.kill{border-color:#ff4a3d;background:rgba(255,74,61,.18);width:44px;height:44px;margin:-22px 0 0 -22px}
+#damageDirection{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
+#damageDirection::before{content:"";position:absolute;width:26px;height:4px;border-radius:2px;background:#ff4438;box-shadow:0 0 0 1px #210400,0 0 7px #ff443888;transform:translate(-50%,calc(-1 * clamp(48px,10vmin,78px)))}
 #dmgLayer{position:absolute;inset:0;overflow:hidden}
 .dn{position:absolute;left:0;top:0;font-size:24px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap;transform:translate(-50%,-50%);text-shadow:0 2px 3px rgba(0,0,0,.85)}
 .dn.dot{color:#ffa04a;font-size:19px}
@@ -413,6 +415,7 @@ input[type=range]{height:4px}
     <div id="cross"><i id="c1"></i><i id="c2"></i><i id="c3"></i><i id="c4"></i></div>
     <div id="hitm"></div>
     <div id="vig"></div>
+    <div id="damageDirection" aria-hidden="true"></div>
     <div id="frostVig"></div>
     <div id="radarOv" hidden><span>STATION LINK · BASE SCAN</span><canvas id="radarHud" width="224" height="420"></canvas></div>
     <div id="windup" hidden><span id="windupTxt">WINDING UP</span><div class="cb"><i id="windupFill"></i></div></div>
@@ -703,7 +706,7 @@ function processPeer(p){
   if(pr.hd&&typeof pr.hd==='object'&&pr.hd.t){const hd=pr.hd;const key=hd.mid+'|'+hd.rd;if(s.hk!==key){s.hk=key;s.ht=0;s.bt={}}
     if(amHost()&&game.mode==='match'&&hd.mid===game.mid&&hd.rd===game.rd){const g=getG();const ids=((g&&g.bots)||[]).map(b=>b.id).concat(stations.map((_,i)=>'st_'+i));for(const id of ids){const bt=+hd.t[id]||0;s.bt=s.bt||{};const dl=Math.round((bt-(s.bt[id]||0))*10)/10;if(dl>0){s.bt[id]=bt;const l=(hd.l&&hd.l[id])||['R',0];if(id.startsWith('st_'))applyStationDamage(+id.slice(3),dl);else applyBotDamage(id,dl,p.peer,l[0],!!l[1])}}}
     const tot=+hd.t[myPeer]||0;const delta=Math.round((tot-(s.ht||0))*10)/10;
-    if(delta>0){s.ht=tot;if(game.mode==='match'&&hd.mid===game.mid&&hd.rd===game.rd){const l=(hd.l&&hd.l[myPeer])||['R',0];takeDamage(delta,p.peer,l[0],!!l[1])}}}
+    if(delta>0){s.ht=tot;if(game.mode==='match'&&hd.mid===game.mid&&hd.rd===game.rd){const l=(hd.l&&hd.l[myPeer])||['R',0];const st=pr.s;const origin=l[2]||(st&&st.mid===game.mid&&st.rd===game.rd&&Array.isArray(st.p)?[st.p[0],st.p[2]]:null);takeDamage(delta,p.peer,l[0],!!l[1],false,origin)}}}
   if(pr.ban&&typeof pr.ban.id==='number'&&pr.ban.id>(s.bn||0)){s.bn=pr.ban.id;if(game.mode==='match'&&pr.ban.mid===game.mid)playCutscene(p.peer,pr.ban.v,pr.ban.t)}
   if(typeof pr.hn==='number'&&pr.hn>(s.hn||0)){s.hn=pr.hn;if(game.mode==='match'){const g=getG();const ally=g&&g.tm&&g.tm[p.peer]===P.team;const a=avatars[p.peer];const d=a?a.grp.position.distanceTo(P.pos):30;sfx('horn',ally?0.9:clamp(1-d/80,0.15,0.6));if(ally&&P.alive){hornT=HORN_TIME;setBanner('RALLIED','War horn from '+nameOf(p.peer),1400);sendState(true)}}}
   if(Array.isArray(pr.ic)){let m=s.i||0;for(const c of pr.ic){if(c[0]>(s.i||0)){m=Math.max(m,c[0]);if(game.mode==='match')freezeAt(new THREE.Vector3(c[1],c[2],c[3]),false,p.peer)}}s.i=m}
@@ -712,7 +715,7 @@ function processPeer(p){
   if(pr.c4&&typeof pr.c4==='object'){const key=JSON.stringify(pr.c4);if(s.c4!==key){s.c4=key;if(game.mode==='match')remoteC4(p.peer,pr.c4)}}
   if(pr.bh&&typeof pr.bh==='object'&&pr.bh.t){const bh=pr.bh;const key=bh.mid+'|'+bh.rd;if(s.bk!==key){s.bk=key;s.bht=0}
     const tot=+bh.t[myPeer]||0;const delta=Math.round((tot-(s.bht||0))*10)/10;
-    if(delta>0){s.bht=tot;if(game.mode==='match'&&bh.mid===game.mid&&bh.rd===game.rd){const l=(bh.l&&bh.l[myPeer])||['R',0,'bot0'];takeDamage(delta,l[2]||'bot0',l[0],!!l[1])}}}
+    if(delta>0){s.bht=tot;if(game.mode==='match'&&bh.mid===game.mid&&bh.rd===game.rd){const l=(bh.l&&bh.l[myPeer])||['R',0,'bot0'];const st=pr.bs&&pr.bs[l[2]];const origin=l[3]||(st&&st.mid===game.mid&&st.rd===game.rd&&Array.isArray(st.p)?[st.p[0],st.p[2]]:null);takeDamage(delta,l[2]||'bot0',l[0],!!l[1],false,origin)}}}
   if(pr.tk&&pr.tk.t){const tk=pr.tk;const key=tk.mid+'|'+tk.rd;if(s.tkk!==key){s.tkk=key;s.tkv=0}const tot=+tk.t[myPeer]||0;const dl=Math.round((tot-(s.tkv||0))*10)/10;
     if(dl>0){s.tkv=tot;if(game.mode==='match'&&tk.mid===game.mid&&tk.rd===game.rd){addDmgNum(p.peer,dl,false,true);matchDmg+=dl;setPres({dg:Math.round(matchDmg)})}}}
   if(Array.isArray(pr.bdl)){let m=s.bd||0;for(const d of pr.bdl){if(d[0]>(s.bd||0)){m=Math.max(m,d[0]);if(game.mode==='match'&&d[5]===game.mid){addFeed(d[1],d[2],d[3],!!d[4]);if(d[1]===myPeer)setPres({k:(pres.k||0)+1})}}}s.bd=m}
@@ -2052,6 +2055,8 @@ function startMatch(g){
   showGame();
 }
 function spawnAt(sp,yaw){
+  damageDirection=null;
+  damageDirectionEl.style.opacity=0;
   P.pos.set(sp[0],0,sp[1]);P.vel.set(0,0,0);P.yaw=yaw;P.pitch=0;P.h=1.75;P.eye=1.6;P.sliding=0;P.crouch=false;P.sprint=false;
   if(myC4){scene.remove(myC4.m);const ix=grenades.indexOf(myC4);if(ix>=0)grenades.splice(ix,1);myC4=null}
   P.hp=P.maxHp;P.alive=true;chillT=0;flashT=0;stunT=0;burnT=0;burnFrom=null;frostT=0;frostFrom=null;frozenT=0;wBuild=0;hornT=0;windupT=0;banBuffT=0;P.dbl=false;P.leap=false;resetInv();updateHud(true);
@@ -2413,7 +2418,7 @@ function fireWeapon(now){
   if(game.mode==='match'){fxId++;myFx.push([fxId,r2(muzzle.x),r2(muzzle.y),r2(muzzle.z),r2(end.x),r2(end.y),r2(end.z),w.code]);while(myFx.length>4)myFx.shift();setPres({fx:myFx.slice()})}
   if(!w.infinite&&it.mag<=0)setTimeout(startReload,180);
 }
-function registerHit(peer,dmg,head,code){
+function registerHit(peer,dmg,head,code,origin=P.pos){
   if(String(peer).startsWith('st_')){const i=+String(peer).slice(3);if(!stations[i]||stations[i].broken)return;hitMarker(false,false);
     if(amHost()||game.mode!=='match'){applyStationDamage(i,dmg);return}
     if(dmgOut.mid!==game.mid||dmgOut.rd!==game.rd){dmgOut={mid:game.mid,rd:game.rd,t:{},l:{}}}
@@ -2425,9 +2430,23 @@ function registerHit(peer,dmg,head,code){
   matchDmg+=dmg;setPres({dg:Math.round(matchDmg)});
   if(String(peer).startsWith('bot')&&amHost()){applyBotDamage(peer,dmg,myPeer,code,head);return}
   if(dmgOut.mid!==game.mid||dmgOut.rd!==game.rd){dmgOut={mid:game.mid,rd:game.rd,t:{},l:{}}}
-  dmgOut.t[peer]=Math.round(((dmgOut.t[peer]||0)+dmg)*10)/10;dmgOut.l[peer]=[code,head?1:0];setPres({hd:{mid:dmgOut.mid,rd:dmgOut.rd,t:dmgOut.t,l:dmgOut.l},hs:null});
+  dmgOut.t[peer]=Math.round(((dmgOut.t[peer]||0)+dmg)*10)/10;dmgOut.l[peer]=[code,head?1:0,[r2(origin.x),r2(origin.z)]];setPres({hd:{mid:dmgOut.mid,rd:dmgOut.rd,t:dmgOut.t,l:dmgOut.l},hs:null});
 }
-function takeDamage(dmg,from,code,head,tick){
+const damageDirectionEl=$('#damageDirection');
+let damageDirection=null;
+function updateDamageDirection(now){
+  if(!damageDirection)return;
+  const remaining=damageDirection.until-now;
+  if(remaining<=0||!P.alive){
+    damageDirection=null;
+    damageDirectionEl.style.opacity=0;
+    return;
+  }
+  const angle=Math.atan2(damageDirection.x-P.pos.x,P.pos.z-damageDirection.z)+P.yaw;
+  damageDirectionEl.style.transform='rotate('+angle+'rad)';
+  damageDirectionEl.style.opacity=Math.min(1,remaining/300);
+}
+function takeDamage(dmg,from,code,head,tick,origin){
   if(!P.alive)return;
   if(hornT>0)dmg=Math.round(dmg*HORN_ARMOR*10)/10;
   if(banBuffT>0&&dmg<5000)dmg=Math.round(dmg*BAN_ARMOR*10)/10;
@@ -2440,6 +2459,12 @@ function takeDamage(dmg,from,code,head,tick){
   if(WBYCODE[code]&&WBYCODE[code].stun&&from!==myPeer){stunT=Math.max(stunT,WBYCODE[code].stun);sfx('zap');sendState(true)}
   if(tick&&from&&from!==myPeer&&game.mode==='match'&&!String(from).startsWith('bot')){if(tkOut.mid!==game.mid||tkOut.rd!==game.rd)tkOut={mid:game.mid,rd:game.rd,t:{}};tkOut.t[from]=Math.round(((tkOut.t[from]||0)+dmg)*10)/10;setPres({tk:{mid:tkOut.mid,rd:tkOut.rd,t:tkOut.t}})}
   P.hp=Math.max(0,P.hp-dmg);if(tick){flashVig(0.25)}else{flashVig(Math.min(1,0.35+dmg/80));sfx('hurt',0.7)}
+  if(!tick&&dmg>0&&Array.isArray(origin)){
+    const [x,z]=origin;
+    if(Number.isFinite(x)&&Number.isFinite(z)&&Math.hypot(x-P.pos.x,z-P.pos.z)>0.01){
+      damageDirection={x,z,until:performance.now()+700};
+    }
+  }
   if(P.hp<=0){
     P.alive=false;game.deathAt=performance.now();game.killer=from;
     deathId++;myDl.push([deathId,from,code,head?1:0,game.mid]);while(myDl.length>5)myDl.shift();
@@ -2496,8 +2521,8 @@ function detonateC4(){
 function areaDamage(at,maxD,radius,code){
   stations.forEach((st,i)=>{if(st.broken)return;const d=at.distanceTo(st.pos);if(d<radius+0.6)registerHit('st_'+i,Math.round(maxD*Math.max(0.3,1-d/radius)),false,code)});
   const dmgAt=(target)=>{const d=at.distanceTo(target);if(d>radius)return 0;let dm=maxD*(1-d/radius);ray.set(at,target.clone().sub(at).normalize());ray.far=d;const h=ray.intersectObjects(worldMeshes,false);if(h.length)dm*=0.3;return Math.round(dm)};
-  for(const k in avatars){const a=avatars[k];if(!a.alive||!a.grp.visible)continue;if(game.mode==='match'&&a.team===P.team)continue;const c=a.grp.position.clone();c.y+=1;const dm=dmgAt(c);if(dm>0)registerHit(k,dm,false,code)}
-  if(P.alive){const c=P.pos.clone();c.y+=1;const dm=dmgAt(c);if(dm>0)takeDamage(Math.round(dm*0.6),myPeer,code,false)}
+  for(const k in avatars){const a=avatars[k];if(!a.alive||!a.grp.visible)continue;if(game.mode==='match'&&a.team===P.team)continue;const c=a.grp.position.clone();c.y+=1;const dm=dmgAt(c);if(dm>0)registerHit(k,dm,false,code,at)}
+  if(P.alive){const c=P.pos.clone();c.y+=1;const dm=dmgAt(c);if(dm>0)takeDamage(Math.round(dm*0.6),myPeer,code,false,false,[at.x,at.z])}
 }
 /* explosion: fire + smoke + sparks that drift and fade */
 const fireTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');const gr=g.createRadialGradient(32,32,1,32,32,31);gr.addColorStop(0,'rgba(255,250,210,1)');gr.addColorStop(0.3,'rgba(255,190,70,.95)');gr.addColorStop(0.65,'rgba(235,80,20,.55)');gr.addColorStop(1,'rgba(120,20,0,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
@@ -2983,10 +3008,11 @@ function botShoot(bs,tg,now,g){
   tracer(o,end,0xffd27a);const dd=o.distanceTo(eyePos());sfx('R',clamp(1-dd/90,0.05,0.7),clamp(dd/70,0,0.85));
   fxId++;myFx.push([fxId,r2(o.x),r2(o.y),r2(o.z),r2(end.x),r2(end.y),r2(end.z),'R']);while(myFx.length>4)myFx.shift();setPres({fx:myFx.slice()});
   if(!hit)return;let dmg=BOT.dmg*(head?BOT.head:1);if(d>30)dmg*=0.8;dmg=Math.round(dmg);
-  if(tg.id===myPeer){takeDamage(dmg,bs.id,'R',head);return}
+  const origin=[r2(o.x),r2(o.z)];
+  if(tg.id===myPeer){takeDamage(dmg,bs.id,'R',head,false,origin);return}
   if(tg.bot){applyBotDamage(tg.id,dmg,bs.id,'R',head);return}
   if(botOut.mid!==g.mid||botOut.rd!==g.rd)botOut={mid:g.mid,rd:g.rd,t:{},l:{}};
-  botOut.t[tg.id]=Math.round(((botOut.t[tg.id]||0)+dmg)*10)/10;botOut.l[tg.id]=['R',head?1:0,bs.id];setPres({bh:{mid:botOut.mid,rd:botOut.rd,t:botOut.t,l:botOut.l}});
+  botOut.t[tg.id]=Math.round(((botOut.t[tg.id]||0)+dmg)*10)/10;botOut.l[tg.id]=['R',head?1:0,bs.id,origin];setPres({bh:{mid:botOut.mid,rd:botOut.rd,t:botOut.t,l:botOut.l}});
 }
 function botThink(bs,dt,now,g){
   if(!bs.al)return;
@@ -3160,6 +3186,7 @@ function frame(now){
   renderer.clear();renderer.render(scene,camera);renderer.clearDepth();if(P.alive)renderer.render(vmScene,vmCam);
   sendState(false);
   // hud
+  updateDamageDirection(now);
   hitT=Math.max(0,hitT-dt);{const hm=$('#hitm');const k=hitT>0?1:0;hm.style.opacity=k?Math.min(1,hitT*6):0;hm.style.transform='scale('+(k?1.15-hitT*1.5:0.6)+')'}
   updateDmgNums(dt);
   if(chillT>0){chillT=Math.max(0,chillT-dt);if(!P.alive)chillT=0}
