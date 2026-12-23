@@ -1,6 +1,7 @@
 // Gives the game the same window.claude.use('room') API it has on claude.ai,
 // backed by this site's WebSocket server instead.
 (function () {
+  var GRACE_MS = 8000, myKey = null, lostT = 0;
   var url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   var ws = null, open = false, myId = null, readyResolve, ready = new Promise(function (r) { readyResolve = r; });
   var rooms = new Map();
@@ -57,7 +58,7 @@
   }
 
   function handle(m) {
-    if (m.t === 'hello') { myId = m.id; readyResolve(); return; }
+    if (m.t === 'hello') { myId = m.id; myKey = m.key || null; clearTimeout(lostT); lostT = 0; readyResolve(); return; }
     var R = rooms.get(m.room); if (!R) return;
     if (m.t === 'snap') {
       var seen = new Set();
@@ -85,7 +86,7 @@
   }
 
   function connect() {
-    ws = new WebSocket(url);
+    var sock = ws = new WebSocket(url + (myKey ? '?id=' + encodeURIComponent(myId) + '&key=' + myKey : ''));
     ws.onopen = function () { open = true; };
     ws.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (_) { return; }
@@ -93,9 +94,14 @@
       handle(m);
     };
     ws.onclose = function () {
+      if (sock !== ws) return;
       open = false;
-      rooms.forEach(function (R) { R.others.forEach(function (p, id) { R.l.set(id, p); }); R.others.clear(); R.notify(); });
-      setTimeout(connect, 1500);
+      // hold everyone in place for a moment: a quick reconnect picks up where it left off
+      if (!lostT) lostT = setTimeout(function () {
+        lostT = 0;
+        rooms.forEach(function (R) { R.others.forEach(function (p, id) { R.l.set(id, p); }); R.others.clear(); R.notify(); });
+      }, GRACE_MS);
+      setTimeout(connect, 700);
     };
     ws.onerror = function () {};
   }
